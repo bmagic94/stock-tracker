@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>매수 전략 트래커</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans+KR:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --bg:     #131722;
+  --bg2:    #1e222d;
+  --bg3:    #2a2e39;
+  --bg4:    #363a45;
+  --line:   rgba(255,255,255,0.06);
+  --line2:  rgba(255,255,255,0.12);
+  --text:   #d1d4dc;
+  --text2:  #787b86;
+  --text3:  #4a4e5a;
+  --green:  #26a69a;
+  --green2: rgba(38,166,154,0.15);
+  --red:    #ef5350;
+  --red2:   rgba(239,83,80,0.15);
+  --amber:  #ff9800;
+  --amber2: rgba(255,152,0,0.15);
+  --blue:   #2196f3;
+  --blue2:  rgba(33,150,243,0.15);
+  --purple: #9c27b0;
+  --accent: #f0b90b;
+  --accent2:rgba(240,185,11,0.15);
+  --r: 4px;
+  --rs: 3px;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'IBM Plex Sans KR',sans-serif;background:var(--bg);color:var(--text);font-size:13px;min-height:100vh;overscroll-behavior:none;}
+.mono{font-family:'IBM Plex Mono',monospace;}
+
+/* ── Layout ── */
+.app{display:grid;grid-template-rows:auto auto 1fr;min-height:100vh;}
+
+/* ── TopBar ── */
+.topbar{background:var(--bg2);border-bottom:1px solid var(--line2);padding:0 16px;display:flex;align-items:center;justify-content:space-between;height:48px;position:sticky;top:0;z-index:100;}
+.topbar-l{display:flex;align-items:center;gap:12px;}
+.logo{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:600;color:var(--accent);letter-spacing:.08em;}
+.logo span{color:var(--text2);font-weight:300;}
+.topbar-r{display:flex;align-items:center;gap:8px;}
+
+/* ── Tabs ── */
+.tabs{background:var(--bg2);border-bottom:1px solid var(--line2);display:flex;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+.tabs::-webkit-scrollbar{display:none;}
+.tab{padding:10px 16px;font-size:11px;font-weight:500;color:var(--text2);border:none;background:transparent;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;font-family:'IBM Plex Sans KR',sans-serif;letter-spacing:.02em;transition:color .15s;}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent);}
+.tab:hover:not(.on){color:var(--text);}
+
+/* ── Main ── */
+.main{padding:12px 16px;max-width:800px;margin:0 auto;width:100%;}
+
+/* ── Cards ── */
+.card{background:var(--bg2);border:1px solid var(--line2);border-radius:var(--r);margin-bottom:8px;overflow:hidden;}
+.card-head{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);}
+.card-title{font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.1em;font-family:'IBM Plex Mono',monospace;}
+.card-body{padding:12px 14px;}
+
+/* ── Watchlist ── */
+.stock-row{display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .1s;}
+.stock-row:last-child{border-bottom:none;}
+.stock-row:hover{background:var(--bg3);}
+.stock-row.active{background:var(--bg3);border-left:2px solid var(--accent);}
+.sname{font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:500;color:var(--text);}
+.sfull{font-size:10px;color:var(--text3);margin-top:1px;}
+.sprice{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;text-align:right;}
+.schange{font-family:'IBM Plex Mono',monospace;font-size:10px;text-align:right;margin-top:1px;}
+.up{color:var(--green);}
+.dn{color:var(--red);}
+.flat{color:var(--text2);}
+.ssig{font-size:10px;font-family:'IBM Plex Mono',monospace;padding:2px 6px;border-radius:2px;font-weight:600;}
+.sig-buy{background:var(--green2);color:var(--green);}
+.sig-wait{background:var(--amber2);color:var(--amber);}
+.sig-hold{background:var(--bg3);color:var(--text2);}
+.sig-strong{background:var(--accent2);color:var(--accent);}
+
+/* ── KPI Grid ── */
+.kgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px;}
+.kbox{background:var(--bg3);border-radius:var(--rs);padding:9px 11px;}
+.klabel{font-size:9px;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px;}
+.kval{font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:500;line-height:1;}
+.ksub{font-size:9px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-top:3px;}
+
+/* ── Strategy Selector ── */
+.strat-tabs{display:flex;gap:4px;margin-bottom:10px;}
+.strat-btn{flex:1;padding:7px 4px;font-size:10px;font-weight:500;border:1px solid var(--line2);background:transparent;color:var(--text2);border-radius:var(--rs);cursor:pointer;font-family:'IBM Plex Mono',monospace;transition:all .15s;text-align:center;}
+.strat-btn.on{background:var(--accent2);border-color:rgba(240,185,11,.4);color:var(--accent);}
+.strat-btn:hover:not(.on){background:var(--bg3);color:var(--text);}
+
+/* ── Tranche rows ── */
+.tr-grid{display:flex;flex-direction:column;gap:4px;}
+.tr-row{display:grid;grid-template-columns:28px 1fr auto auto;align-items:center;gap:8px;background:var(--bg3);border-radius:var(--rs);padding:8px 10px;border:1px solid transparent;}
+.tr-row.active-zone{border-color:rgba(38,166,154,.3);}
+.tr-row.done{opacity:.5;}
+.tr-num{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-family:'IBM Plex Mono',monospace;font-weight:600;flex-shrink:0;}
+.tr-info{min-width:0;}
+.tr-price{font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:500;}
+.tr-desc{font-size:10px;color:var(--text2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tr-right{text-align:right;}
+.tr-amt{font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:500;}
+.tr-pct{font-size:10px;color:var(--text2);margin-top:1px;font-family:'IBM Plex Mono',monospace;}
+
+/* ── Progress ── */
+.pbar{height:3px;background:var(--bg4);border-radius:2px;overflow:hidden;margin:6px 0;}
+.pfill{height:100%;border-radius:2px;transition:width .5s;}
+
+/* ── Chart wrap ── */
+.chwrap{position:relative;height:150px;margin:4px 0;}
+
+/* ── Input styles ── */
+.field{margin-bottom:10px;}
+.field label{display:block;font-size:10px;color:var(--text2);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px;}
+input[type=text],input[type=number],input[type=date],select{width:100%;background:var(--bg3);border:1px solid var(--line2);border-radius:var(--rs);padding:8px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:15px;outline:none;appearance:none;-webkit-appearance:none;}
+input:focus,select:focus{border-color:rgba(240,185,11,.5);box-shadow:0 0 0 2px rgba(240,185,11,.08);}
+select option{background:var(--bg3);}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.btn{padding:9px 16px;border-radius:var(--rs);font-size:12px;font-weight:500;cursor:pointer;border:none;font-family:'IBM Plex Sans KR',sans-serif;transition:all .15s;}
+.btn-p{background:var(--accent);color:#000;}
+.btn-p:hover{background:#e0aa00;}
+.btn-s{background:transparent;color:var(--text2);border:1px solid var(--line2);}
+.btn-s:hover{background:var(--bg3);color:var(--text);}
+.btn-d{background:transparent;color:var(--red);border:1px solid rgba(239,83,80,.2);font-size:11px;padding:5px 9px;}
+.btn-sm{font-size:10px;padding:5px 10px;}
+
+/* ── Alert ── */
+.alert-box{display:flex;gap:8px;align-items:flex-start;padding:8px 11px;border-radius:var(--rs);font-size:11px;margin-bottom:8px;border:1px solid;}
+.alert-g{background:var(--green2);border-color:rgba(38,166,154,.25);color:var(--green);}
+.alert-a{background:var(--amber2);border-color:rgba(255,152,0,.25);color:var(--amber);}
+.alert-b{background:var(--blue2);border-color:rgba(33,150,243,.25);color:var(--blue);}
+.alert-r{background:var(--red2);border-color:rgba(239,83,80,.25);color:var(--red);}
+
+/* ── Table ── */
+.tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+.rtable{width:100%;border-collapse:collapse;min-width:420px;}
+.rtable th{font-size:9px;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-align:left;padding:0 6px 7px 0;border-bottom:1px solid var(--line2);font-weight:400;text-transform:uppercase;letter-spacing:.07em;}
+.rtable td{font-size:11px;padding:8px 6px 8px 0;border-bottom:1px solid var(--line);font-family:'IBM Plex Mono',monospace;color:var(--text2);}
+.rtable tr:last-child td{border-bottom:none;}
+
+/* ── Badge ── */
+.badge{display:inline-block;font-size:9px;font-family:'IBM Plex Mono',monospace;padding:2px 5px;border-radius:2px;font-weight:600;}
+.badge-kr{background:rgba(33,150,243,.2);color:var(--blue);}
+.badge-us{background:rgba(38,166,154,.2);color:var(--green);}
+.badge-etf{background:rgba(156,39,176,.2);color:#ce93d8;}
+
+/* ── Divider ── */
+hr{border:none;border-top:1px solid var(--line);margin:10px 0;}
+.empty{text-align:center;padding:24px 0;font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace;}
+
+/* ── Add stock modal ── */
+.modal-bg{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center;padding:0;}
+.modal{background:var(--bg2);border:1px solid var(--line2);border-radius:8px 8px 0 0;padding:20px 16px;width:100%;max-width:480px;}
+.modal-title{font-size:13px;font-weight:600;margin-bottom:4px;}
+.modal-sub{font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-bottom:14px;}
+.modal .btns{display:flex;gap:8px;margin-top:14px;}
+.modal-handle{width:36px;height:3px;background:var(--bg4);border-radius:2px;margin:0 auto 16px;}
+
+/* ── Detail panel ── */
+.detail-section{margin-bottom:10px;}
+.detail-label{font-size:9px;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;}
+
+/* ── Spin ── */
+@keyframes spin{to{transform:rotate(360deg);}}
+.spin{display:inline-block;animation:spin .8s linear infinite;}
+
+/* ── Ticker animation ── */
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+.fadein{animation:fadeIn .25s ease;}
+
+/* ── Mobile ── */
+@media(max-width:480px){
+  .kgrid{grid-template-columns:1fr 1fr;}
+  .g2{grid-template-columns:1fr;}
+  .topbar{padding:0 12px;}
+  .main{padding:10px 12px;}
+  .stock-row{grid-template-columns:1fr auto auto;}
+  .card-body{padding:10px 12px;}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- TopBar -->
+<div class="topbar">
+  <div class="topbar-l">
+    <div class="logo">STOCK<span>STRAT</span></div>
+    <div style="font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;" id="mktStatus">● MARKETS</div>
+  </div>
+  <div class="topbar-r">
+    <button class="btn btn-p btn-sm" onclick="openAddModal()">+ 종목 추가</button>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <button class="tab on" onclick="switchTab('watchlist',this)">관심종목</button>
+  <button class="tab" onclick="switchTab('strategy',this)">매수 전략</button>
+  <button class="tab" onclick="switchTab('records',this)">매수 기록</button>
+  <button class="tab" onclick="switchTab('settings',this)">설정</button>
+</div>
+
+<!-- Main Content -->
+<div class="main" id="mainContent"></div>
+
+</div><!-- /.app -->
+
+<!-- Add Stock Modal -->
+<div class="modal-bg" id="addModal" style="display:none;" onclick="closeAddModal(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">종목 추가</div>
+    <div class="modal-sub">티커 또는 종목명을 입력하세요</div>
+    <div class="field">
+      <label>시장 구분</label>
+      <select id="mktType">
+        <option value="US">🇺🇸 미국 (NYSE/NASDAQ)</option>
+        <option value="KR">🇰🇷 한국 (KRX)</option>
+        <option value="ETF">📊 ETF</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>티커 심볼</label>
+      <input type="text" id="addTicker" placeholder="예: AAPL, 005930, VOO" style="text-transform:uppercase;">
+    </div>
+    <div class="field">
+      <label>종목명 (선택)</label>
+      <input type="text" id="addName" placeholder="예: Apple, 삼성전자">
+    </div>
+    <div class="g2">
+      <div class="field">
+        <label>평균 매수가</label>
+        <input type="number" id="addAvg" placeholder="0">
+      </div>
+      <div class="field">
+        <label>보유 수량</label>
+        <input type="number" id="addQty" placeholder="0">
+      </div>
+    </div>
+    <div class="field">
+      <label>매수 예산 (원/$)</label>
+      <input type="number" id="addBudget" placeholder="추가 매수 예산">
+    </div>
+    <div class="field">
+      <label>전략</label>
+      <select id="addStrategy">
+        <option value="dca">물타기 (DCA — 하락 시 분할)</option>
+        <option value="ma">MA 기반 분할 매수</option>
+        <option value="both">물타기 + MA 혼합</option>
+      </select>
+    </div>
+    <div class="modal .btns" style="display:flex;gap:8px;margin-top:14px;">
+      <button class="btn btn-s" style="flex:1" onclick="closeAddModal()">취소</button>
+      <button class="btn btn-p" style="flex:2" onclick="confirmAdd()">추가하기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────
+const STORE_KEY = 'stockStrat_v1';
+let state = {
+  stocks: [],
+  records: [],
+  selectedId: null,
+  tab: 'watchlist',
+  settings: {
+    tranches: 3,
+    dropStep: 5,      // % per tranche
+    maWindow: 20,
+    weightMode: 'pyramid',  // pyramid | equal | inverse
+    currency: 'KRW',
+  }
+};
+
+function save(){ try{localStorage.setItem(STORE_KEY, JSON.stringify(state));}catch(e){} }
+function load(){
+  try{
+    const d = localStorage.getItem(STORE_KEY);
+    if(d){ const p=JSON.parse(d); state=Object.assign(state,p); }
+  }catch(e){}
+  if(!state.stocks) state.stocks=[];
+  if(!state.records) state.records=[];
+}
+
+// ─────────────────────────────────────────
+// PRICE API  (Yahoo Finance proxy via allorigins)
+// ─────────────────────────────────────────
+const YF_BASE = 'https://query1.finance.yahoo.com/v8/finance/chart/';
+const PROXY   = 'https://api.allorigins.win/get?url=';
+
+async function fetchPrice(ticker, mkt){
+  let sym = ticker.toUpperCase();
+  if(mkt==='KR' && !sym.includes('.')){
+    // KRX: 6자리면 .KS, 그외 .KQ
+    sym = sym.length===6 ? sym+'.KS' : sym+'.KQ';
+  }
+  const url = `${YF_BASE}${sym}?interval=1d&range=45d`;
+  try{
+    const res = await fetch(PROXY + encodeURIComponent(url));
+    const wrapper = await res.json();
+    const data = JSON.parse(wrapper.contents);
+    const result = data.chart.result[0];
+    const meta   = result.meta;
+    const closes = result.indicators.quote[0].close;
+    const timestamps = result.timestamp;
+    const history = timestamps.map((t,i)=>({
+      date: new Date(t*1000).toISOString().slice(0,10),
+      close: closes[i]
+    })).filter(d=>d.close!=null);
+    const price  = meta.regularMarketPrice;
+    const prev   = meta.previousClose;
+    const change = price - prev;
+    const changePct = (change/prev)*100;
+    return { price, prev, change, changePct, history, sym };
+  }catch(e){
+    return null;
+  }
+}
+
+// ─────────────────────────────────────────
+// MA CALCULATION
+// ─────────────────────────────────────────
+function calcMA(history, window=20){
+  if(!history || history.length < 3) return null;
+  const arr = history.slice(-window);
+  return arr.reduce((s,d)=>s+d.close,0)/arr.length;
+}
+
+// ─────────────────────────────────────────
+// STRATEGY ENGINE
+// ─────────────────────────────────────────
+const WEIGHTS = {
+  pyramid:  { 2:[40,60], 3:[25,35,40], 4:[18,25,30,27], 5:[13,18,23,23,23] },
+  equal:    { 2:[50,50], 3:[33,34,33], 4:[25,25,25,25], 5:[20,20,20,20,20] },
+  inverse:  { 2:[60,40], 3:[40,35,25], 4:[32,27,23,18], 5:[27,22,20,18,13] },
+};
+
+function calcTranches(stock, n=3){
+  const { price, avgPrice, budget, strategy, maPrice } = stock;
+  const base = strategy==='ma' ? (maPrice||price) : (avgPrice||price);
+  const step = state.settings.dropStep;
+  const wm   = state.settings.weightMode;
+  const ws   = WEIGHTS[wm][n] || WEIGHTS[wm][3];
+  const tranches = [];
+  for(let i=0;i<n;i++){
+    const drop = (i+1)*step;
+    const tp   = base * (1 - drop/100);
+    const pct  = ws[i] || Math.round(100/n);
+    const amt  = (budget||0) * pct/100;
+    const qty  = tp>0 ? Math.floor(amt/tp) : 0;
+    let label = '';
+    if(strategy==='ma' && maPrice){
+      const diff = ((tp - maPrice)/maPrice*100).toFixed(1);
+      label = `MA${state.settings.maWindow} ${diff}%`;
+    } else {
+      label = `평균가 대비 -${drop}%`;
+    }
+    // signal: is current price in this zone?
+    const upper = i===0 ? base : base*(1-i*step/100);
+    const lower = tp;
+    const inZone = price >= lower && price <= upper;
+    tranches.push({ idx:i+1, price:tp, pct, amt, qty, label, inZone });
+  }
+  return tranches;
+}
+
+function getDCATranches(stock, n=3){
+  const { price, avgPrice, budget } = stock;
+  const base = avgPrice || price;
+  const step = state.settings.dropStep;
+  const wm   = state.settings.weightMode;
+  const ws   = WEIGHTS[wm][n] || WEIGHTS[wm][3];
+  const tranches = [];
+  for(let i=0;i<n;i++){
+    const drop = (i+1)*step;
+    const tp   = base * (1 - drop/100);
+    const pct  = ws[i];
+    const amt  = (budget||0) * pct/100;
+    const qty  = tp>0 ? Math.floor(amt/tp) : 0;
+    const newAvg = (avgPrice && stock.qty)
+      ? ((avgPrice*stock.qty + amt) / (stock.qty + qty)).toFixed(2)
+      : null;
+    const upper = i===0 ? base : base*(1-i*step/100);
+    const inZone = price>=tp && price<=upper;
+    tranches.push({ idx:i+1, price:tp, pct, amt, qty, label:`평균가 -${drop}%`, inZone, newAvg });
+  }
+  return tranches;
+}
+
+function getSignal(stock){
+  const { price, avgPrice, maPrice, strategy } = stock;
+  if(!price) return { text:'—', cls:'sig-hold' };
+  const base = strategy==='ma' ? (maPrice||avgPrice||price) : (avgPrice||price);
+  if(!base) return { text:'LOADING', cls:'sig-hold' };
+  const diff = (price-base)/base*100;
+  const step = state.settings.dropStep;
+  if(diff <= -step*2) return { text:'강매수', cls:'sig-strong' };
+  if(diff <= -step)   return { text:'매수', cls:'sig-buy' };
+  if(diff >= step)    return { text:'관망', cls:'sig-wait' };
+  return { text:'대기', cls:'sig-hold' };
+}
+
+// ─────────────────────────────────────────
+// RENDER — WATCHLIST TAB
+// ─────────────────────────────────────────
+function renderWatchlist(){
+  const el = document.getElementById('mainContent');
+  if(!state.stocks.length){
+    el.innerHTML=`
+      <div class="card">
+        <div class="card-body">
+          <div class="empty">등록된 종목이 없습니다<br>+ 종목 추가 버튼으로 시작하세요</div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  // Summary KPIs
+  const totalVal = state.stocks.reduce((s,st)=>{
+    return s + (st.price||0)*(st.qty||0);
+  },0);
+  const totalCost = state.stocks.reduce((s,st)=>{
+    return s + (st.avgPrice||0)*(st.qty||0);
+  },0);
+  const totalPnl = totalVal - totalCost;
+  const pnlPct   = totalCost>0 ? (totalPnl/totalCost*100) : 0;
+
+  let html = `
+  <div class="kgrid">
+    <div class="kbox">
+      <div class="klabel">종목수</div>
+      <div class="kval mono">${state.stocks.length}</div>
+      <div class="ksub">관심종목</div>
+    </div>
+    <div class="kbox">
+      <div class="klabel">평가금액</div>
+      <div class="kval mono">${fmtNum(totalVal)}</div>
+      <div class="ksub">원/$</div>
+    </div>
+    <div class="kbox">
+      <div class="klabel">평가손익</div>
+      <div class="kval mono ${totalPnl>=0?'up':'dn'}">${totalPnl>=0?'+':''}${fmtNum(totalPnl)}</div>
+      <div class="ksub">${pnlPct>=0?'+':''}${pnlPct.toFixed(2)}%</div>
+    </div>
+    <div class="kbox">
+      <div class="klabel">매수신호</div>
+      <div class="kval mono up">${state.stocks.filter(s=>getSignal(s).text==='매수'||getSignal(s).text==='강매수').length}</div>
+      <div class="ksub">종목 활성</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="card-title">관심 종목</span>
+      <button class="btn btn-s btn-sm" onclick="refreshAll()">↻ 새로고침</button>
+    </div>`;
+
+  state.stocks.forEach((st,i)=>{
+    const sig = getSignal(st);
+    const mktBadge = st.mkt==='KR'?'badge-kr':st.mkt==='ETF'?'badge-etf':'badge-us';
+    const mktLabel = st.mkt==='KR'?'KR':st.mkt==='ETF'?'ETF':'US';
+    const priceStr = st.price ? fmtNum(st.price) : '조회중';
+    const changePct = st.changePct;
+    const changeStr = st.changePct!=null ? (changePct>=0?'+':'')+changePct.toFixed(2)+'%' : '';
+    const cls = changePct>0?'up':changePct<0?'dn':'flat';
+    html+=`
+    <div class="stock-row ${state.selectedId===st.id?'active':''}" onclick="selectStock('${st.id}')">
+      <div>
+        <div class="sname">${st.ticker} <span class="badge ${mktBadge}">${mktLabel}</span></div>
+        <div class="sfull">${st.name||''}</div>
+      </div>
+      <div>
+        <div class="sprice mono ${cls}">${priceStr}</div>
+        <div class="schange mono ${cls}">${changeStr}</div>
+      </div>
+      <div><span class="ssig ${sig.cls}">${sig.text}</span></div>
+    </div>`;
+  });
+
+  html+=`</div>`; // close card
+
+  // Detail panel if selected
+  if(state.selectedId){
+    const st = state.stocks.find(s=>s.id===state.selectedId);
+    if(st) html += renderDetail(st);
+  }
+
+  el.innerHTML = html;
+  if(state.selectedId){
+    const st = state.stocks.find(s=>s.id===state.selectedId);
+    if(st && st.history) drawMiniChart(st);
+  }
+}
+
+function renderDetail(st){
+  const n = state.settings.tranches;
+  const tranches = st.strategy==='ma' ? calcTranches(st,n) : getDCATranches(st,n);
+  const sig = getSignal(st);
+  const pnl = st.price && st.avgPrice && st.qty
+    ? (st.price - st.avgPrice)*st.qty : null;
+  const pnlPct = pnl!=null && st.avgPrice ? (pnl/(st.avgPrice*st.qty)*100) : null;
+
+  let alertHtml='';
+  if(sig.text==='강매수') alertHtml=`<div class="alert-box alert-g">⚡ 강력 매수 구간 — 적극 매수 고려</div>`;
+  else if(sig.text==='매수') alertHtml=`<div class="alert-box alert-b">▼ 1차 매수 구간 진입</div>`;
+  else if(sig.text==='관망') alertHtml=`<div class="alert-box alert-a">▲ 고평가 구간 — 추가 매수 보류</div>`;
+
+  const maStr = st.maPrice ? fmtNum(st.maPrice) : '계산중';
+  const avgStr = st.avgPrice ? fmtNum(st.avgPrice) : '미입력';
+  const stratLabel = st.strategy==='ma'?'MA 기반':st.strategy==='both'?'혼합':'물타기(DCA)';
+
+  let trHtml = tranches.map(t=>{
+    const color = t.idx===1?'var(--amber)':t.idx===2?'var(--green)':'var(--accent)';
+    const bgClr = t.idx===1?'var(--amber2)':t.idx===2?'var(--green2)':'var(--accent2)';
+    return `
+    <div class="tr-row ${t.inZone?'active-zone':''}">
+      <div class="tr-num" style="background:${bgClr};color:${color};">${t.idx}</div>
+      <div class="tr-info">
+        <div class="tr-price mono">${fmtNum(t.price)}</div>
+        <div class="tr-desc">${t.label}${t.inZone?' ← 현재 구간':''}</div>
+      </div>
+      <div class="tr-right">
+        <div class="tr-amt mono">${fmtNum(Math.round(t.amt))}</div>
+        <div class="tr-pct">${t.pct}% · ${t.qty}주</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  return `
+  <div class="card fadein">
+    <div class="card-head">
+      <span class="card-title">${st.ticker} 상세</span>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-s btn-sm" onclick="openRecordModal('${st.id}')">+ 매수기록</button>
+        <button class="btn btn-d btn-sm" onclick="removeStock('${st.id}')">삭제</button>
+      </div>
+    </div>
+    <div class="card-body">
+      ${alertHtml}
+      <div class="kgrid" style="grid-template-columns:repeat(4,1fr)">
+        <div class="kbox">
+          <div class="klabel">현재가</div>
+          <div class="kval mono ${st.changePct>=0?'up':'dn'}">${st.price?fmtNum(st.price):'—'}</div>
+          <div class="ksub">${st.changePct!=null?(st.changePct>=0?'+':'')+st.changePct.toFixed(2)+'%':''}</div>
+        </div>
+        <div class="kbox">
+          <div class="klabel">평균단가</div>
+          <div class="kval mono">${avgStr}</div>
+          <div class="ksub">${st.qty||0}주</div>
+        </div>
+        <div class="kbox">
+          <div class="klabel">MA${state.settings.maWindow}</div>
+          <div class="kval mono" style="color:var(--blue)">${maStr}</div>
+          <div class="ksub">${st.maPrice&&st.price?((st.price-st.maPrice)/st.maPrice*100).toFixed(1)+'%':''}</div>
+        </div>
+        <div class="kbox">
+          <div class="klabel">평가손익</div>
+          <div class="kval mono ${pnl>=0?'up':'dn'}">${pnl!=null?(pnl>=0?'+':'')+fmtNum(Math.round(pnl)):'—'}</div>
+          <div class="ksub">${pnlPct!=null?(pnlPct>=0?'+':'')+pnlPct.toFixed(2)+'%':''}</div>
+        </div>
+      </div>
+
+      <div class="chwrap"><canvas id="miniChart"></canvas></div>
+
+      <hr>
+
+      <div class="detail-label">전략: ${stratLabel} · ${n}구간 분할</div>
+      <div class="strat-tabs">
+        <button class="strat-btn ${st.strategy==='dca'?'on':''}" onclick="setStockStrategy('${st.id}','dca')">물타기</button>
+        <button class="strat-btn ${st.strategy==='ma'?'on':''}" onclick="setStockStrategy('${st.id}','ma')">MA기반</button>
+        <button class="strat-btn ${st.strategy==='both'?'on':''}" onclick="setStockStrategy('${st.id}','both')">혼합</button>
+      </div>
+      <div class="tr-grid">${trHtml}</div>
+
+      <div class="pbar"><div class="pfill" style="width:${Math.min(100,((st.price&&st.avgPrice)?Math.max(0,(1-(st.price/st.avgPrice))*100*3):0))}%;background:var(--green);"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-top:2px;">
+        <span>현재가</span><span>↓ 매수 진행도</span><span>구간 풀</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ─────────────────────────────────────────
+// RENDER — STRATEGY TAB
+// ─────────────────────────────────────────
+function renderStrategy(){
+  const el = document.getElementById('mainContent');
+  const n = state.settings.tranches;
+  const step = state.settings.dropStep;
+
+  if(!state.stocks.length){
+    el.innerHTML=`<div class="card"><div class="card-body"><div class="empty">종목을 추가하면 전략 분석이 표시됩니다</div></div></div>`;
+    return;
+  }
+
+  let html = `
+  <div class="card">
+    <div class="card-head"><span class="card-title">전략 파라미터</span></div>
+    <div class="card-body">
+      <div class="g2">
+        <div class="field">
+          <label>분할 구간 수</label>
+          <select id="paramTranches" onchange="updateParam('tranches',this.value)">
+            ${[2,3,4,5].map(v=>`<option value="${v}" ${n==v?'selected':''}>${v}구간</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>구간 간격 (%)</label>
+          <input type="number" id="paramStep" value="${step}" min="1" max="20" onchange="updateParam('dropStep',this.value)">
+        </div>
+      </div>
+      <div class="field">
+        <label>가중치 방식</label>
+        <select id="paramWeight" onchange="updateParam('weightMode',this.value)">
+          <option value="pyramid" ${state.settings.weightMode==='pyramid'?'selected':''}>피라미드 (하락할수록 비중↑)</option>
+          <option value="equal"   ${state.settings.weightMode==='equal'?'selected':''}>균등 분할</option>
+          <option value="inverse" ${state.settings.weightMode==='inverse'?'selected':''}>역피라미드 (초기 비중↑)</option>
+        </select>
+      </div>
+    </div>
+  </div>`;
+
+  // Per-stock strategy cards
+  state.stocks.forEach(st=>{
+    const tranches = st.strategy==='ma' ? calcTranches(st,n) : getDCATranches(st,n);
+    const sig = getSignal(st);
+    const totalPlan = tranches.reduce((s,t)=>s+t.amt,0);
+
+    const ws = WEIGHTS[state.settings.weightMode][n]||WEIGHTS[state.settings.weightMode][3];
+    const barHtml = ws.map((w,i)=>{
+      const color = i===0?'var(--amber)':i===1?'var(--green)':'var(--accent)';
+      return `<div style="height:100%;flex:${w};background:${color};opacity:.8;border-radius:1px;"></div>`;
+    }).join('');
+
+    html+=`
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">${st.ticker} · ${st.strategy==='ma'?'MA기반':st.strategy==='both'?'혼합':'물타기'}</span>
+        <span class="ssig ${sig.cls}">${sig.text}</span>
+      </div>
+      <div class="card-body">
+        <div style="display:flex;height:8px;gap:2px;border-radius:2px;overflow:hidden;margin-bottom:10px;">${barHtml}</div>
+        <div class="tr-grid">
+          ${tranches.map(t=>{
+            const color = t.idx===1?'var(--amber)':t.idx===2?'var(--green)':'var(--accent)';
+            const bgClr = t.idx===1?'var(--amber2)':t.idx===2?'var(--green2)':'var(--accent2)';
+            return `
+            <div class="tr-row ${t.inZone?'active-zone':''}">
+              <div class="tr-num" style="background:${bgClr};color:${color};">${t.idx}</div>
+              <div class="tr-info">
+                <div class="tr-price mono">${fmtNum(t.price)}</div>
+                <div class="tr-desc">${t.label}</div>
+              </div>
+              <div class="tr-right">
+                <div class="tr-amt mono">${fmtNum(Math.round(t.amt))}</div>
+                <div class="tr-pct">${t.pct}% · ${t.qty}주${t.newAvg?` → 평균 ${fmtNum(+t.newAvg)}`:''}</div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+        <hr>
+        <div style="display:flex;justify-content:space-between;font-size:10px;font-family:'IBM Plex Mono',monospace;">
+          <span style="color:var(--text3);">총 계획 예산</span>
+          <span style="color:var(--text);font-weight:500;">${fmtNum(Math.round(totalPlan))}</span>
+        </div>
+      </div>
+    </div>`;
+  });
+
+  el.innerHTML = html;
+}
+
+// ─────────────────────────────────────────
+// RENDER — RECORDS TAB
+// ─────────────────────────────────────────
+function renderRecords(){
+  const el = document.getElementById('mainContent');
+  // Modal for adding record
+  let addHtml = `
+  <div class="card">
+    <div class="card-head"><span class="card-title">매수 기록 추가</span></div>
+    <div class="card-body">
+      <div class="g2">
+        <div class="field">
+          <label>종목</label>
+          <select id="recTicker">
+            ${state.stocks.map(s=>`<option value="${s.id}">${s.ticker}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>날짜</label>
+          <input type="date" id="recDate" value="${new Date().toISOString().slice(0,10)}">
+        </div>
+      </div>
+      <div class="g2">
+        <div class="field">
+          <label>매수가</label>
+          <input type="number" id="recPrice" placeholder="0">
+        </div>
+        <div class="field">
+          <label>수량</label>
+          <input type="number" id="recQty" placeholder="0">
+        </div>
+      </div>
+      <div class="field">
+        <label>메모</label>
+        <input type="text" id="recMemo" placeholder="매수 이유, 구간 등">
+      </div>
+      <button class="btn btn-p" style="width:100%" onclick="addRecord()">기록 추가</button>
+    </div>
+  </div>`;
+
+  let rows = '';
+  if(!state.records.length){
+    rows = `<div class="empty">매수 기록이 없습니다</div>`;
+  } else {
+    const sorted = [...state.records].sort((a,b)=>b.date.localeCompare(a.date));
+    rows = `
+    <div class="tscroll">
+    <table class="rtable">
+      <thead><tr>
+        <th>날짜</th><th>종목</th><th>매수가</th><th>수량</th><th>금액</th><th>메모</th><th></th>
+      </tr></thead>
+      <tbody>
+      ${sorted.map(r=>{
+        const st = state.stocks.find(s=>s.id===r.stockId);
+        return `<tr>
+          <td style="color:var(--text3)">${r.date}</td>
+          <td style="color:var(--text);font-weight:500">${st?st.ticker:r.stockId}</td>
+          <td>${fmtNum(r.price)}</td>
+          <td>${r.qty}주</td>
+          <td style="color:var(--green)">${fmtNum(Math.round(r.price*r.qty))}</td>
+          <td style="color:var(--text3);max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.memo||'—'}</td>
+          <td><button class="btn btn-d" onclick="removeRecord('${r.id}')">✕</button></td>
+        </tr>`;
+      }).join('')}
+      </tbody>
+    </table>
+    </div>`;
+  }
+
+  el.innerHTML = addHtml + `<div class="card"><div class="card-head"><span class="card-title">매수 이력</span></div><div class="card-body">${rows}</div></div>`;
+}
+
+// ─────────────────────────────────────────
+// RENDER — SETTINGS TAB
+// ─────────────────────────────────────────
+function renderSettings(){
+  const el = document.getElementById('mainContent');
+  el.innerHTML = `
+  <div class="card">
+    <div class="card-head"><span class="card-title">앱 설정</span></div>
+    <div class="card-body">
+      <div class="field">
+        <label>MA 기간</label>
+        <select id="setMA" onchange="updateParam('maWindow',this.value)">
+          ${[5,10,20,50,60,120].map(v=>`<option value="${v}" ${state.settings.maWindow==v?'selected':''}>${v}일선</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label>기본 구간 간격 (%)</label>
+        <input type="number" value="${state.settings.dropStep}" min="1" max="20" onchange="updateParam('dropStep',this.value)">
+      </div>
+      <div class="field">
+        <label>가중치 방식</label>
+        <select onchange="updateParam('weightMode',this.value)">
+          <option value="pyramid" ${state.settings.weightMode==='pyramid'?'selected':''}>피라미드 (하락할수록 비중↑)</option>
+          <option value="equal"   ${state.settings.weightMode==='equal'?'selected':''}>균등 분할</option>
+          <option value="inverse" ${state.settings.weightMode==='inverse'?'selected':''}>역피라미드 (초기 비중↑)</option>
+        </select>
+      </div>
+      <hr>
+      <div class="field">
+        <label>데이터 내보내기</label>
+        <button class="btn btn-s" style="width:100%" onclick="exportData()">JSON 내보내기</button>
+      </div>
+      <div class="field">
+        <label>데이터 초기화</label>
+        <button class="btn btn-d" style="width:100%;padding:9px;" onclick="if(confirm('모든 데이터를 초기화합니까?')){localStorage.removeItem('${STORE_KEY}');location.reload();}">전체 초기화</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><span class="card-title">등록 종목 관리</span></div>
+    <div class="card-body">
+      ${state.stocks.length ? state.stocks.map(st=>`
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);">
+        <div>
+          <span class="mono" style="font-size:12px;font-weight:500;">${st.ticker}</span>
+          <span style="font-size:10px;color:var(--text3);margin-left:8px;">${st.name||''}</span>
+        </div>
+        <button class="btn btn-d" onclick="removeStock('${st.id}')">삭제</button>
+      </div>`).join('') : '<div class="empty">등록된 종목 없음</div>'}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><span class="card-title">전략 가이드</span></div>
+    <div class="card-body">
+      <div style="font-size:11px;color:var(--text2);line-height:1.9;font-family:'IBM Plex Mono',monospace;">
+        <b style="color:var(--amber);">물타기(DCA)</b><br>
+        평균 매수가 기준 n% 하락 시 구간별 추가 매수<br>
+        하락장 평균단가 낮추기에 최적<br><br>
+        <b style="color:var(--blue);">MA 기반</b><br>
+        이동평균선 기준 이격 구간별 분할 매수<br>
+        기술적 지지선 활용 전략<br><br>
+        <b style="color:var(--green);">피라미드 가중치</b><br>
+        구간이 깊을수록 더 많이 매수<br>
+        리스크 분산·평균단가 최적화
+      </div>
+    </div>
+  </div>`;
+}
+
+// ─────────────────────────────────────────
+// MINI CHART
+// ─────────────────────────────────────────
+let miniChartInst = null;
+function drawMiniChart(st){
+  const canvas = document.getElementById('miniChart');
+  if(!canvas) return;
+  if(miniChartInst){ miniChartInst.destroy(); miniChartInst=null; }
+  if(!st.history || st.history.length<2) return;
+
+  const labels = st.history.map(d=>d.date.slice(5));
+  const data   = st.history.map(d=>d.close);
+  const ma     = [];
+  const win    = state.settings.maWindow;
+  for(let i=0;i<data.length;i++){
+    if(i<win-1){ ma.push(null); continue; }
+    const s = data.slice(i-win+1,i+1).reduce((a,b)=>a+b,0)/win;
+    ma.push(+s.toFixed(2));
+  }
+  const isUp = data[data.length-1] >= data[0];
+  const lineColor = isUp ? '#26a69a' : '#ef5350';
+
+  miniChartInst = new Chart(canvas,{
+    type:'line',
+    data:{
+      labels,
+      datasets:[
+        { data, borderColor:lineColor, borderWidth:1.5, pointRadius:0, tension:.3, fill:true,
+          backgroundColor:(ctx)=>{
+            const g=ctx.chart.ctx.createLinearGradient(0,0,0,150);
+            g.addColorStop(0,isUp?'rgba(38,166,154,.2)':'rgba(239,83,80,.2)');
+            g.addColorStop(1,'rgba(0,0,0,0)');
+            return g;
+          }
+        },
+        { data:ma, borderColor:'rgba(33,150,243,.7)', borderWidth:1, borderDash:[3,3], pointRadius:0, tension:.3 },
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false, animation:{duration:300},
+      plugins:{legend:{display:false},tooltip:{
+        mode:'index',intersect:false,
+        backgroundColor:'var(--bg3)',borderColor:'var(--line2)',borderWidth:1,
+        titleColor:'var(--text3)',bodyColor:'var(--text)',
+        callbacks:{label:ctx=>` ${ctx.dataset.label||''} ${fmtNum(ctx.parsed.y)}`}
+      }},
+      scales:{
+        x:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#4a4e5a',font:{size:9,family:'IBM Plex Mono'},maxTicksLimit:6}},
+        y:{grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#4a4e5a',font:{size:9,family:'IBM Plex Mono'},callback:v=>fmtNum(v)},position:'right'},
+      }
+    }
+  });
+}
+
+// ─────────────────────────────────────────
+// ACTIONS
+// ─────────────────────────────────────────
+function switchTab(tab, btn){
+  state.tab = tab;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  btn.classList.add('on');
+  render();
+}
+
+function render(){
+  if(state.tab==='watchlist')   renderWatchlist();
+  else if(state.tab==='strategy') renderStrategy();
+  else if(state.tab==='records')  renderRecords();
+  else if(state.tab==='settings') renderSettings();
+}
+
+function selectStock(id){
+  state.selectedId = state.selectedId===id ? null : id;
+  render();
+  if(state.selectedId){
+    const st = state.stocks.find(s=>s.id===state.selectedId);
+    if(st && st.history) setTimeout(()=>drawMiniChart(st),50);
+  }
+}
+
+function setStockStrategy(id, strat){
+  const st = state.stocks.find(s=>s.id===id);
+  if(st){ st.strategy=strat; save(); render();
+    if(state.selectedId) setTimeout(()=>{ const s2=state.stocks.find(s=>s.id===state.selectedId); if(s2&&s2.history) drawMiniChart(s2); },50);
+  }
+}
+
+function updateParam(key, val){
+  state.settings[key] = isNaN(val)?val:+val;
+  save();
+  render();
+}
+
+function openAddModal(){
+  document.getElementById('addModal').style.display='flex';
+  document.getElementById('addTicker').focus();
+}
+function closeAddModal(e){
+  if(!e || e.target.id==='addModal') document.getElementById('addModal').style.display='none';
+}
+
+async function confirmAdd(){
+  const ticker   = document.getElementById('addTicker').value.trim().toUpperCase();
+  const name     = document.getElementById('addName').value.trim();
+  const mkt      = document.getElementById('mktType').value;
+  const avg      = parseFloat(document.getElementById('addAvg').value)||0;
+  const qty      = parseFloat(document.getElementById('addQty').value)||0;
+  const budget   = parseFloat(document.getElementById('addBudget').value)||0;
+  const strategy = document.getElementById('addStrategy').value;
+  if(!ticker){ alert('티커를 입력하세요'); return; }
+
+  const id = Date.now().toString(36);
+  const stock = { id, ticker, name, mkt, avgPrice:avg, qty, budget, strategy,
+                  price:null, changePct:null, history:[], maPrice:null };
+  state.stocks.push(stock);
+  save();
+  closeAddModal();
+  render();
+  // Fetch price async
+  await refreshStock(stock);
+}
+
+function removeStock(id){
+  if(!confirm('종목을 삭제합니까?')) return;
+  state.stocks = state.stocks.filter(s=>s.id!==id);
+  if(state.selectedId===id) state.selectedId=null;
+  save(); render();
+}
+
+async function refreshStock(st){
+  const data = await fetchPrice(st.ticker, st.mkt);
+  if(data){
+    st.price     = data.price;
+    st.changePct = data.changePct;
+    st.history   = data.history;
+    st.maPrice   = calcMA(data.history, state.settings.maWindow);
+    save();
+    render();
+    if(state.selectedId===st.id) setTimeout(()=>drawMiniChart(st),50);
+  }
+}
+
+async function refreshAll(){
+  for(const st of state.stocks) await refreshStock(st);
+}
+
+function addRecord(){
+  const stockId = document.getElementById('recTicker').value;
+  const date    = document.getElementById('recDate').value;
+  const price   = parseFloat(document.getElementById('recPrice').value)||0;
+  const qty     = parseFloat(document.getElementById('recQty').value)||0;
+  const memo    = document.getElementById('recMemo').value.trim();
+  if(!price||!qty){ alert('매수가와 수량을 입력하세요'); return; }
+
+  const rec = { id: Date.now().toString(36), stockId, date, price, qty, memo };
+  state.records.push(rec);
+
+  // Update stock's average price
+  const st = state.stocks.find(s=>s.id===stockId);
+  if(st){
+    const prevCost = (st.avgPrice||0)*(st.qty||0);
+    const newCost  = price*qty;
+    const newQty   = (st.qty||0)+qty;
+    st.qty         = newQty;
+    st.avgPrice    = newQty>0 ? (prevCost+newCost)/newQty : price;
+  }
+  save(); render();
+}
+
+function removeRecord(id){
+  if(!confirm('기록을 삭제합니까?')) return;
+  state.records = state.records.filter(r=>r.id!==id);
+  save(); render();
+}
+
+function openRecordModal(stockId){
+  switchTab('records', document.querySelectorAll('.tab')[2]);
+  setTimeout(()=>{
+    const sel=document.getElementById('recTicker');
+    if(sel) sel.value=stockId;
+  },50);
+}
+
+function exportData(){
+  const blob = new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'stockstrat_backup.json';
+  a.click();
+}
+
+// ─────────────────────────────────────────
+// UTIL
+// ─────────────────────────────────────────
+function fmtNum(v){
+  if(v==null||isNaN(v)) return '—';
+  if(Math.abs(v)>=1000) return v.toLocaleString('ko-KR',{maximumFractionDigits:0});
+  return v.toLocaleString('ko-KR',{maximumFractionDigits:2});
+}
+
+function updateMarketStatus(){
+  const now = new Date();
+  const h = now.getUTCHours();
+  const el = document.getElementById('mktStatus');
+  if(!el) return;
+  // NYSE: 14:30–21:00 UTC
+  const usOpen = (h>=14 && h<21);
+  el.textContent = usOpen ? '● US OPEN' : '○ US CLOSED';
+  el.style.color = usOpen ? 'var(--green)' : 'var(--text3)';
+}
+
+// ─────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────
+load();
+render();
+updateMarketStatus();
+setInterval(updateMarketStatus, 60000);
+
+// Auto-refresh prices every 3 min if stocks exist
+if(state.stocks.length) refreshAll();
+setInterval(()=>{ if(state.stocks.length) refreshAll(); }, 180000);
+</script>
+</body>
+</html>
