@@ -62,18 +62,18 @@ body{font-family:'IBM Plex Sans KR',sans-serif;background:var(--bg);color:var(--
 .card-body{padding:12px 14px;}
 
 /* ── Watchlist ── */
-.stock-row{display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .1s;}
+.stock-row{display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .1s;}
 .stock-row:last-child{border-bottom:none;}
 .stock-row:hover{background:var(--bg3);}
 .stock-row.active{background:var(--bg3);border-left:2px solid var(--accent);}
-.sname{font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:500;color:var(--text);}
-.sfull{font-size:10px;color:var(--text3);margin-top:1px;}
-.sprice{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;text-align:right;}
-.schange{font-family:'IBM Plex Mono',monospace;font-size:10px;text-align:right;margin-top:1px;}
+.sname{font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:700;color:var(--text);}
+.sfull{font-size:11px;color:var(--text3);margin-top:2px;}
+.sprice{font-family:'IBM Plex Mono',monospace;font-size:16px;font-weight:700;text-align:right;}
+.schange{font-family:'IBM Plex Mono',monospace;font-size:11px;text-align:right;margin-top:2px;}
 .up{color:var(--green);}
 .dn{color:var(--red);}
 .flat{color:var(--text2);}
-.ssig{font-size:10px;font-family:'IBM Plex Mono',monospace;padding:2px 6px;border-radius:2px;font-weight:600;}
+.ssig{font-size:11px;font-family:'IBM Plex Mono',monospace;padding:3px 8px;border-radius:2px;font-weight:700;}
 .sig-buy{background:var(--green2);color:var(--green);}
 .sig-wait{background:var(--amber2);color:var(--amber);}
 .sig-hold{background:var(--bg3);color:var(--text2);}
@@ -82,9 +82,9 @@ body{font-family:'IBM Plex Sans KR',sans-serif;background:var(--bg);color:var(--
 /* ── KPI Grid ── */
 .kgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px;}
 .kbox{background:var(--bg3);border-radius:var(--rs);padding:9px 11px;}
-.klabel{font-size:9px;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px;}
-.kval{font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:500;line-height:1;}
-.ksub{font-size:9px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-top:3px;}
+.klabel{font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;}
+.kval{font-family:'IBM Plex Mono',monospace;font-size:18px;font-weight:700;line-height:1;}
+.ksub{font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-top:4px;}
 
 /* ── Strategy Selector ── */
 .strat-tabs{display:flex;gap:4px;margin-bottom:10px;}
@@ -177,8 +177,11 @@ hr{border:none;border-top:1px solid var(--line);margin:10px 0;}
   .g2{grid-template-columns:1fr;}
   .topbar{padding:0 12px;}
   .main{padding:10px 12px;}
-  .stock-row{grid-template-columns:1fr auto auto;}
+  .stock-row{grid-template-columns:1fr auto auto;gap:10px;}
   .card-body{padding:10px 12px;}
+  .kval{font-size:17px;}
+  .sprice{font-size:15px;}
+  .sname{font-size:14px;}
 }
 </style>
 </head>
